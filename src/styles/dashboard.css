@@ -190,6 +190,171 @@
   font-size: 0.75rem;
 }
 
+.trend-actions,
+.trend-guidance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+}
+
+.trend-guidance {
+  justify-content: space-between;
+  margin-bottom: 0.375rem;
+}
+
+.trend-guidance p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.chart-button,
+.line-button,
+.text-button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.chart-button {
+  min-height: 1.875rem;
+  padding: 0.25rem 0.5625rem;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  color: var(--soft);
+  font-size: 0.75rem;
+}
+
+.chart-button[aria-expanded="true"] {
+  border-color: var(--muted);
+  color: var(--text);
+}
+
+.text-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.chart-button:focus-visible,
+.line-button:focus-visible,
+.text-button:focus-visible,
+.threshold-control input:focus-visible {
+  outline: 1px solid var(--line-j);
+  outline-offset: 2px;
+}
+
+.chart-button:hover,
+.text-button:hover {
+  color: var(--text);
+}
+
+.threshold-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  margin-bottom: 0.625rem;
+  padding: 0.375rem 0.5625rem;
+  border: 1px solid var(--border);
+  color: var(--soft);
+  font-size: 0.75rem;
+}
+
+.threshold-control strong {
+  color: var(--text);
+}
+
+.threshold-control input {
+  width: 7rem;
+  margin: 0;
+  accent-color: var(--line-j);
+}
+
+.threshold-control output {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.threshold-key {
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border: 1px solid var(--soft);
+}
+
+.threshold-line,
+.selection-line,
+.threshold-marker {
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 1;
+}
+
+.threshold-line {
+  opacity: 0.65;
+  stroke-dasharray: 6 4;
+}
+
+.selection-line {
+  stroke: var(--line-j);
+  opacity: 0.75;
+}
+
+.chart-detail {
+  margin-top: 0.625rem;
+  padding-bottom: 0.375rem;
+  border-top: 1px solid var(--border);
+}
+
+.chart-detail h3 {
+  margin: 0;
+  padding-block: 0.5625rem;
+  font-size: 0.8125rem;
+  font-weight: 630;
+}
+
+.month-detail h3::first-letter {
+  text-transform: uppercase;
+}
+
+.month-detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+}
+
+.month-detail dl {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.month-detail dt,
+.annual-result {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.month-detail dd {
+  margin: 0.125rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.annual-result {
+  margin-top: 0.375rem;
+  color: var(--soft);
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -415,6 +580,33 @@ td.numeric {
   background: var(--panel-2);
 }
 
+.panel tr:has(.line-button) {
+  position: relative;
+}
+
+.line-button {
+  padding: 0 0.1875rem;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  color: var(--text);
+  line-height: 1;
+}
+
+.line-button::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.reference-line,
+.panel tr:has(.line-button):hover {
+  background: var(--panel-2);
+}
+
+.line-button[aria-pressed="true"] {
+  border-color: var(--soft);
+}
+
 .current-line th,
 .current-line td:last-child {
   color: var(--line-j);
@@ -468,7 +660,7 @@ td.numeric {
 
 @media (min-width: 48.01rem) and (max-height: 51.25rem) {
   .trend-plot {
-    height: 12.5rem;
+    height: 11rem;
   }
 
   .panel tbody th,
@@ -537,6 +729,14 @@ td.numeric {
 
   .trend-header {
     padding-inline: 0.25rem;
+  }
+
+  .trend-guidance {
+    padding-inline: 0.25rem;
+  }
+
+  .month-detail dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .legend {

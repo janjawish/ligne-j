@@ -1,8 +1,9 @@
 import { useState } from "react";
 import logo from "./assets/logo.svg";
 import data from "./data/ponctualite.json";
-import { difference, formatGap, formatMonth, formatRate, getDashboard } from "./dashboard-data";
+import { difference, formatGap, formatMonth, formatRate, formatTick, getDashboard, getMonthDetails } from "./dashboard-data";
 import type { Period } from "./dashboard-data";
+import { AnnualComparison, MonthDetails } from "./DashboardDetails";
 import { TrendChart } from "./TrendChart";
 import "./styles/dashboard.css";
 
@@ -10,12 +11,21 @@ const periods = [12, 24] as const;
 
 export function App() {
   const [period, setPeriod] = useState<Period>(12);
-  const dashboard = getDashboard(data, period);
+  const [referenceId, setReferenceId] = useState<string | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  const [showAnnual, setShowAnnual] = useState(false);
+  const [showThreshold, setShowThreshold] = useState(false);
+  const [threshold, setThreshold] = useState(90);
+  const dashboard = getDashboard(data, period, referenceId);
   const { rows, latest, worst, ranking } = dashboard;
   const firstMonth = rows[0].month;
+  const referenceLabel = referenceId ? `Ligne ${referenceId}` : "Moyenne des autres lignes";
+  const selected = rows.find((row) => row.month === selectedMonth);
+  const reported = rows.flatMap((row) => row.line === null ? [] : [row.line]);
+  const belowThreshold = reported.filter((rate) => rate < threshold).length;
   const metrics = [
     { label: "Moyenne ligne J", value: formatRate(dashboard.lineMean), tone: "text-line" },
-    { label: "Moyenne des autres lignes", value: formatRate(dashboard.othersMean) },
+    { label: referenceId ? `Moyenne ligne ${referenceId}` : referenceLabel, value: formatRate(dashboard.referenceMean) },
     { label: "Écart moyen", value: formatGap(dashboard.gap) },
     { label: "Dernier mois", value: formatRate(latest.line) },
     { label: "Pire mois", value: formatRate(worst[0]?.line ?? null), tone: "text-danger" },
@@ -24,6 +34,13 @@ export function App() {
       value: dashboard.rankJ === null ? "n. d." : `${dashboard.rankJ} / ${ranking.length}`,
     },
   ];
+
+  function changePeriod(value: Period) {
+    if (value < period && selectedMonth && !rows.slice(-value).some((row) => row.month === selectedMonth)) {
+      setSelectedMonth(null);
+    }
+    setPeriod(value);
+  }
 
   return (
     <div className="dashboard">
@@ -46,7 +63,7 @@ export function App() {
                   name="period"
                   value={value}
                   checked={period === value}
-                  onChange={() => setPeriod(value)}
+                  onChange={() => changePeriod(value)}
                 />
                 <span>{value} mois</span>
               </label>
@@ -75,13 +92,68 @@ export function App() {
                 <time dateTime={latest.month}>{formatMonth(latest.month)}</time>
               </p>
             </div>
+            <div className="trend-actions">
+              <button type="button" className="chart-button" aria-expanded={showAnnual} onClick={() => setShowAnnual(!showAnnual)}>
+                Comparer sur un an
+              </button>
+              <button type="button" className="chart-button" aria-expanded={showThreshold} onClick={() => setShowThreshold(!showThreshold)}>
+                Seuil de ponctualité
+              </button>
+            </div>
+          </div>
+          <div className="trend-guidance">
+            <p id="chart-instructions">
+              Sélectionne un mois sur le graphique
+              <span className="visually-hidden"> avec les flèches puis Entrée pour le fixer.</span>
+            </p>
             <ul className="legend" aria-label="Légende">
               <li><span className="legend-line" aria-hidden="true" />Ligne J</li>
-              <li><span className="legend-mean" aria-hidden="true" />Moyenne des autres lignes</li>
+              <li>
+                <span className="legend-mean" aria-hidden="true" />
+                {referenceId
+                  ? <button type="button" className="text-button" onClick={() => setReferenceId(null)}>{referenceLabel} · rétablir la moyenne</button>
+                  : referenceLabel}
+              </li>
               <li><span className="legend-worst" aria-hidden="true" />Pires mois</li>
             </ul>
           </div>
-          <TrendChart key={period} rows={rows} worst={worst} />
+          {showThreshold && (
+            <div className="threshold-control">
+              <label htmlFor="threshold">Seuil <strong>{formatTick(threshold)}</strong></label>
+              <input
+                type="range"
+                id="threshold"
+                min={80}
+                max={100}
+                step={1}
+                value={threshold}
+                aria-valuetext={formatTick(threshold)}
+                onChange={(event) => setThreshold(event.currentTarget.valueAsNumber)}
+              />
+              <output htmlFor="threshold">
+                <span className="threshold-key" aria-hidden="true" />
+                {belowThreshold} mois sur {reported.length} sous le seuil
+              </output>
+            </div>
+          )}
+          <TrendChart
+            key={period}
+            rows={rows}
+            worst={worst}
+            referenceLabel={referenceLabel}
+            threshold={showThreshold ? threshold : null}
+            selectedMonth={selectedMonth}
+            onSelectMonth={setSelectedMonth}
+          />
+          {selected && (
+            <MonthDetails
+              row={selected}
+              referenceLabel={referenceLabel}
+              details={getMonthDetails(data, selected.month)}
+              onClear={() => setSelectedMonth(null)}
+            />
+          )}
+          {showAnnual && <AnnualComparison current={getDashboard(data, 12)} previous={getDashboard(data, 12, null, 12)} />}
         </section>
 
         <div className="tables">
@@ -92,17 +164,17 @@ export function App() {
                 <tr>
                   <th scope="col">Mois</th>
                   <th scope="col" className="numeric">Ligne J</th>
-                  <th scope="col" className="numeric">Moyenne autres lignes</th>
+                  <th scope="col" className="numeric">{referenceId ? referenceLabel : "Moyenne autres lignes"}</th>
                   <th scope="col" className="numeric">Écart</th>
                 </tr>
               </thead>
               <tbody>
-                {worst.map(({ month, line, mean }) => (
+                {worst.map(({ month, line, reference }) => (
                   <tr key={month}>
                     <th scope="row"><time dateTime={month}>{formatMonth(month)}</time></th>
                     <td className="numeric text-danger">{formatRate(line)}</td>
-                    <td className="numeric">{formatRate(mean)}</td>
-                    <td className="numeric">{formatGap(difference(line, mean))}</td>
+                    <td className="numeric">{formatRate(reference)}</td>
+                    <td className="numeric">{formatGap(difference(line, reference))}</td>
                   </tr>
                 ))}
                 {!worst.length && <tr><td colSpan={4}>Aucune donnée sur la période</td></tr>}
@@ -123,9 +195,21 @@ export function App() {
               </thead>
               <tbody>
                 {ranking.map((line) => (
-                  <tr key={line.id} className={line.id === "J" ? "current-line" : undefined}>
+                  <tr key={line.id} className={line.id === "J" ? "current-line" : line.id === referenceId ? "reference-line" : undefined}>
                     <td className="rank-column">{line.rank ?? "n. d."}</td>
-                    <th scope="row">{line.id}</th>
+                    <th scope="row">
+                      {line.id === "J" ? line.id : (
+                        <button
+                          type="button"
+                          className="line-button"
+                          aria-label={`Comparer avec la ligne ${line.id}`}
+                          aria-pressed={line.id === referenceId}
+                          onClick={() => setReferenceId(line.id === referenceId ? null : line.id)}
+                        >
+                          {line.id}
+                        </button>
+                      )}
+                    </th>
                     <td className="ranking-name">{line.name}</td>
                     <td className="numeric">{formatRate(line.rate)}</td>
                   </tr>

@@ -4,7 +4,7 @@ export type Rate = number | null;
 export interface MonthlyRates {
   month: string;
   line: Rate;
-  mean: Rate;
+  reference: Rate;
 }
 
 interface Dataset {
@@ -63,47 +63,68 @@ function average(values: Rate[]): Rate {
   return rates.length ? rates.reduce((sum, value) => sum + value, 0) / rates.length : null;
 }
 
-export function getDashboard(data: Dataset, period: Period) {
-  const latestMonth = data.months.at(-1)!;
-  const [year, month] = latestMonth.split("-").map(Number);
+function shiftMonth(key: string, offset: number) {
+  const [year, month] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(0, 7);
+}
+
+function rankLines(data: Dataset, indices: number[]) {
+  const sorted = data.lines
+    .map((line) => ({
+      id: line.id,
+      name: line.name.replaceAll(" - ", " · "),
+      rate: average(indices.map((index) => line.values[index] ?? null)),
+    }))
+    .sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || a.id.localeCompare(b.id));
+  let rank = 0;
+  return sorted.map((line, index) => {
+    if (line.rate !== sorted[index - 1]?.rate) rank = index + 1;
+    return { ...line, rank: line.rate === null ? null : rank };
+  });
+}
+
+export function getDashboard(data: Dataset, period: Period, referenceId: string | null = null, offset = 0) {
+  const endMonth = shiftMonth(data.months.at(-1)!, -offset);
   const indices = new Map(data.months.map((key, index) => [key, index]));
   const lineJ = data.lines.find((line) => line.id === "J")!;
+  const reference = data.lines.find((line) => line.id === referenceId)?.values ?? data.mean;
   const rows = Array.from({ length: period }, (_, i): MonthlyRates => {
-    const date = new Date(Date.UTC(year, month - period + i, 1));
-    const key = date.toISOString().slice(0, 7);
+    const key = shiftMonth(endMonth, i - period + 1);
     const index = indices.get(key) ?? -1;
-    return { month: key, line: lineJ.values[index] ?? null, mean: data.mean[index] ?? null };
+    return { month: key, line: lineJ.values[index] ?? null, reference: reference[index] ?? null };
   });
 
   const lineMean = average(rows.map((row) => row.line));
-  const othersMean = average(rows.map((row) => row.mean));
+  const referenceMean = average(rows.map((row) => row.reference));
   const worst = rows
     .filter((row): row is MonthlyRates & { line: number } => row.line !== null)
     .sort((a, b) => a.line - b.line || a.month.localeCompare(b.month))
     .slice(0, 3);
 
-  const ranked = data.lines
-    .map((line) => ({
-      id: line.id,
-      name: line.name.replaceAll(" - ", " · "),
-      rate: average(rows.map((row) => line.values[indices.get(row.month) ?? -1] ?? null)),
-    }))
-    .sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || a.id.localeCompare(b.id));
-  let rank = 0;
-  const ranking = ranked.map((line, index) => {
-    if (line.rate !== ranked[index - 1]?.rate) rank = index + 1;
-    return { ...line, rank: line.rate === null ? null : rank };
-  });
+  const ranking = rankLines(data, rows.map((row) => indices.get(row.month) ?? -1));
 
   return {
     rows,
     lineMean,
-    othersMean,
-    gap: difference(lineMean, othersMean),
+    referenceMean,
+    gap: difference(lineMean, referenceMean),
     latest: rows[rows.length - 1],
     worst,
     ranking,
     rankJ: ranking.find((line) => line.id === "J")?.rank ?? null,
     lineName: lineJ.name,
+  };
+}
+
+export function getMonthDetails(data: Dataset, month: string) {
+  const ranking = rankLines(data, [data.months.indexOf(month)]);
+  const previousMonth = shiftMonth(month, -12);
+  const previousIndex = data.months.indexOf(previousMonth);
+  const previousRate = data.lines.find((line) => line.id === "J")?.values[previousIndex] ?? null;
+  return {
+    rank: ranking.find((line) => line.id === "J")?.rank ?? null,
+    rankedCount: ranking.filter((line) => line.rank !== null).length,
+    previousMonth,
+    previousRate,
   };
 }

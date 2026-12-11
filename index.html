@@ -5,9 +5,55 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Ligne J</title>
+    <style>
+      body { margin: 0; background: #0b0d10; color: #f4f7fb; }
+
+      .site-loading {
+        display: grid;
+        min-height: 100vh;
+        place-content: center;
+        justify-items: center;
+        gap: 0.75rem;
+        background: #0b0d10;
+        color: #c9d1da;
+        font: 0.8125rem system-ui, sans-serif;
+      }
+
+      .loading-track {
+        width: 5rem;
+        height: 2px;
+        overflow: hidden;
+        background: #353d47;
+      }
+
+      .loading-track::after {
+        display: block;
+        width: 50%;
+        height: 100%;
+        background: #d6d22e;
+        content: "";
+        animation: loading-sweep 280ms linear 3 alternate both;
+      }
+
+      @keyframes loading-sweep {
+        from { transform: translateX(0); }
+        to { transform: translateX(100%); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .loading-track::after { animation: none; }
+      }
+    </style>
+    <noscript><style>.site-loading { display: none; }</style></noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="site-loading" role="status">
+        <span>Chargement</span>
+        <span class="loading-track" aria-hidden="true"></span>
+      </div>
+    </div>
+    <noscript>Active JavaScript pour consulter le tableau de bord.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

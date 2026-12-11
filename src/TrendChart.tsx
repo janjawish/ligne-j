@@ -6,13 +6,18 @@ import type { MonthlyRates } from "./dashboard-data";
 type Props = {
   rows: MonthlyRates[];
   worst: (MonthlyRates & { line: number })[];
+  referenceLabel: string;
+  threshold: number | null;
+  selectedMonth: string | null;
+  onSelectMonth: (month: string | null) => void;
 };
 
 const margin = { top: 10, right: 29, bottom: 28, left: 47 };
 const tooltipHeight = 96;
 
-function getScale(rows: MonthlyRates[]) {
-  const rates = rows.flatMap(({ line, mean }) => [line, mean]).filter((rate) => rate !== null);
+function getScale(rows: MonthlyRates[], threshold: number | null) {
+  const rates = rows.flatMap(({ line, reference }) => [line, reference]).filter((rate) => rate !== null);
+  if (threshold !== null) rates.push(threshold);
   const low = rates.length ? Math.min(...rates) : 80;
   const high = rates.length ? Math.max(...rates) : 100;
   const padding = Math.max(1, (high - low) * 0.08);
@@ -36,7 +41,7 @@ function getMonthTicks(length: number, plotWidth: number) {
 
 function seriesPath(
   rows: MonthlyRates[],
-  series: "line" | "mean",
+  series: "line" | "reference",
   x: (index: number) => number,
   y: (rate: number) => number,
 ) {
@@ -70,7 +75,7 @@ function placeWorstLabels(
   return placed;
 }
 
-export function TrendChart({ rows, worst }: Props) {
+export function TrendChart({ rows, worst, referenceLabel, threshold, selectedMonth, onSelectMonth }: Props) {
   const plot = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [index, setIndex] = useState(rows.length - 1);
@@ -90,15 +95,16 @@ export function TrendChart({ rows, worst }: Props) {
   const plotHeight = height - margin.top - margin.bottom;
   const bottom = height - margin.bottom;
   const right = width - margin.right;
-  const scale = getScale(rows);
+  const scale = getScale(rows, threshold);
   const x = (i: number) => margin.left + (i / (rows.length - 1)) * plotWidth;
   const y = (rate: number) => bottom - ((rate - scale.min) / (scale.max - scale.min)) * plotHeight;
   const active = rows[index];
+  const selectedIndex = rows.findIndex((row) => row.month === selectedMonth);
   const cursorX = x(index);
   const tooltipWidth = Math.min(206, Math.max(145, Math.floor(width / 2) - 10));
   const tooltipTarget = cursorX > width / 2 ? cursorX - tooltipWidth - 8 : cursorX + 8;
   const tooltipLeft = Math.min(width - tooltipWidth - 4, Math.max(4, tooltipTarget));
-  const activePoints = [active.line, active.mean].filter((rate) => rate !== null).map(y);
+  const activePoints = [active.line, active.reference].filter((rate) => rate !== null).map(y);
   const tooltipOverlapsCursor = tooltipLeft < cursorX + 6 && tooltipLeft + tooltipWidth > cursorX - 6;
   const tooltipTop = tooltipOverlapsCursor && activePoints.some((point) => point <= tooltipHeight + 10)
     ? Math.min(height - tooltipHeight - 4, Math.max(...activePoints) + 8)
@@ -110,9 +116,13 @@ export function TrendChart({ rows, worst }: Props) {
   }
 
   function selectFromPointer(event: PointerEvent<HTMLDivElement>) {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const position = (event.clientX - bounds.left) / bounds.width;
-    select(Math.round(position * (rows.length - 1)));
+    select(getPointerIndex(event.clientX, event.currentTarget));
+  }
+
+  function getPointerIndex(clientX: number, element: HTMLDivElement) {
+    const bounds = element.getBoundingClientRect();
+    const position = (clientX - bounds.left) / bounds.width;
+    return Math.max(0, Math.min(rows.length - 1, Math.round(position * (rows.length - 1))));
   }
 
   function handleKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -131,8 +141,14 @@ export function TrendChart({ rows, worst }: Props) {
       case "End":
         select(rows.length - 1);
         break;
+      case "Enter":
+      case " ":
+        onSelectMonth(active.month);
+        setShowCursor(false);
+        break;
       case "Escape":
         setShowCursor(false);
+        onSelectMonth(null);
         break;
       default:
         return;
@@ -161,13 +177,22 @@ export function TrendChart({ rows, worst }: Props) {
                 </text>
               </g>
             ))}
-            <path className="series series-mean" d={seriesPath(rows, "mean", x, y)} />
+            {threshold !== null && (
+              <line className="threshold-line" x1={margin.left} x2={right} y1={y(threshold)} y2={y(threshold)} />
+            )}
+            {selectedIndex !== -1 && (
+              <line className="selection-line" x1={x(selectedIndex)} x2={x(selectedIndex)} y1={margin.top} y2={bottom} />
+            )}
+            <path className="series series-mean" d={seriesPath(rows, "reference", x, y)} />
             <path className="series series-line" d={seriesPath(rows, "line", x, y)} />
             {rows.map((row, i) => row.line === null ? null : (
               <circle key={row.month} className="series-dot" cx={x(i)} cy={y(row.line)} r="2" />
             ))}
-            {rows.map((row, i) => row.mean !== null && rows[i - 1]?.mean == null && rows[i + 1]?.mean == null ? (
-              <circle key={row.month} className="series-mean-dot" cx={x(i)} cy={y(row.mean)} r="2" />
+            {threshold !== null && rows.map((row, i) => row.line !== null && row.line < threshold ? (
+              <rect key={row.month} className="threshold-marker" x={x(i) - 6} y={y(row.line) - 6} width="12" height="12" />
+            ) : null)}
+            {rows.map((row, i) => row.reference !== null && rows[i - 1]?.reference == null && rows[i + 1]?.reference == null ? (
+              <circle key={row.month} className="series-mean-dot" cx={x(i)} cy={y(row.reference)} r="2" />
             ) : null)}
             {showCursor && (
               <g>
@@ -178,8 +203,8 @@ export function TrendChart({ rows, worst }: Props) {
                     <circle className="series-dot cursor-dot" cx={cursorX} cy={y(active.line)} r="4" />
                   </>
                 )}
-                {active.mean !== null && (
-                  <circle className="series-mean-dot cursor-dot" cx={cursorX} cy={y(active.mean)} r="4" />
+                {active.reference !== null && (
+                  <circle className="series-mean-dot cursor-dot" cx={cursorX} cy={y(active.reference)} r="4" />
                 )}
               </g>
             )}
@@ -196,10 +221,11 @@ export function TrendChart({ rows, worst }: Props) {
             role="slider"
             tabIndex={0}
             aria-label="Mois du graphique"
+            aria-describedby="chart-instructions"
             aria-valuemin={1}
             aria-valuemax={rows.length}
             aria-valuenow={index + 1}
-            aria-valuetext={`${formatMonth(active.month)}, ligne J ${formatRate(active.line)}, moyenne des autres lignes ${formatRate(active.mean)}`}
+            aria-valuetext={`${formatMonth(active.month)}, ligne J ${formatRate(active.line)}, ${referenceLabel.toLowerCase()} ${formatRate(active.reference)}${selectedMonth === active.month ? ", mois sélectionné" : ""}`}
             onFocus={() => setShowCursor(true)}
             onBlur={() => setShowCursor(false)}
             onKeyDown={handleKey}
@@ -207,6 +233,12 @@ export function TrendChart({ rows, worst }: Props) {
               if (event.pointerType !== "touch") selectFromPointer(event);
             }}
             onPointerDown={selectFromPointer}
+            onClick={(event) => {
+              const next = getPointerIndex(event.clientX, event.currentTarget);
+              setIndex(next);
+              onSelectMonth(rows[next].month);
+              setShowCursor(false);
+            }}
             onPointerLeave={(event) => {
               if (event.pointerType !== "touch" && !event.currentTarget.matches(":focus-visible")) setShowCursor(false);
             }}
@@ -221,8 +253,8 @@ export function TrendChart({ rows, worst }: Props) {
               <time dateTime={active.month}>{formatMonth(active.month)}</time>
               <dl>
                 <div><dt>Ligne J</dt><dd className="text-line">{formatRate(active.line)}</dd></div>
-                <div><dt>Autres lignes</dt><dd>{formatRate(active.mean)}</dd></div>
-                <div><dt>Écart</dt><dd>{formatGap(difference(active.line, active.mean))}</dd></div>
+                <div><dt>{referenceLabel === "Moyenne des autres lignes" ? "Autres lignes" : referenceLabel}</dt><dd>{formatRate(active.reference)}</dd></div>
+                <div><dt>Écart</dt><dd>{formatGap(difference(active.line, active.reference))}</dd></div>
               </dl>
             </div>
           )}
