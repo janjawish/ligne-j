@@ -1,0 +1,35 @@
+name: Rafraîchir les données Transilien
+
+on:
+  schedule:
+    - cron: "17 7 10 * *"
+      timezone: "Europe/Paris"
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Demander un déploiement Vercel
+        shell: bash
+        env:
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [[ -z "$VERCEL_DEPLOY_HOOK" ]]; then
+            echo "::error::Le secret VERCEL_DEPLOY_HOOK est absent."
+            exit 1
+          fi
+
+          if ! status="$(curl -X POST --silent --output /dev/null \
+            --write-out '%{http_code}' --connect-timeout 10 --max-time 30 \
+            -- "$VERCEL_DEPLOY_HOOK")"; then
+            echo "::error::Impossible de joindre le Deploy Hook Vercel."
+            exit 1
+          fi
+
+          if [[ "$status" != 2?? ]]; then
+            echo "::error::Le Deploy Hook Vercel a renvoyé le statut HTTP $status."
+            exit 1
+          fi

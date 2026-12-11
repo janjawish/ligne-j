@@ -1,0 +1,30 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0d10;
+  --panel: #11151a;
+  --panel-2: #171c22;
+  --border: #252b33;
+  --border-strong: #353d47;
+  --text: #f4f7fb;
+  --muted: #8f9baa;
+  --soft: #c9d1da;
+  --danger: #ff7b7b;
+  --line-j: #d6d22e;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: normal 1rem / 1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--line-j);
+  color: var(--bg);
+}
