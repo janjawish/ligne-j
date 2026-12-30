@@ -2,6 +2,14 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
+    <!-- Sentry : suivi des erreurs, sans IP ni cookies -->
+    <script>
+      window.sentryOnLoad = () => Sentry.init({
+        enabled: location.hostname !== 'localhost',
+        dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
+      })
+    </script>
+    <script src="https://js-de.sentry-cdn.com/fd8dbfeb9c02d094e065caafac971360.min.js" crossorigin="anonymous"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Ligne J</title>
